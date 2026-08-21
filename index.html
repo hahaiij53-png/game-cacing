@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Cacing Jadul Retro</title>
+    <style>
+        body {
+            background-color: #8fa883;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        .phone-container {
+            background-color: #2b3a2a;
+            border: 12px solid #1a2419;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .screen-border {
+            border: 6px solid #4a5d48;
+            background-color: #c4d7b2;
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            width: 400px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #1a2419;
+            margin-bottom: 5px;
+            border-bottom: 2px solid #1a2419;
+            padding-bottom: 2px;
+        }
+
+        canvas {
+            background-color: #c4d7b2;
+            display: block;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(3, 60px);
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            background-color: #3a4d39;
+            color: #fff;
+            border: 2px solid #1a2419;
+            border-radius: 50%;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px #1a2419;
+            outline: none;
+        }
+
+        button:active {
+            box-shadow: 0 1px #1a2419;
+            transform: translateY(3px);
+        }
+
+        .btn-up { grid-column: 2; grid-row: 1; }
+        .btn-left { grid-column: 1; grid-row: 2; }
+        .btn-right { grid-column: 3; grid-row: 2; }
+        .btn-down { grid-column: 2; grid-row: 3; }
+
+        .instructions {
+            margin-top: 15px;
+            color: #c4d7b2;
+            font-size: 12px;
+            text-align: center;
+            max-width: 300px;
+        }
+
+        .game-over-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(26, 36, 25, 0.9);
+            color: #c4d7b2;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+            border: 3px solid #c4d7b2;
+        }
+
+        .game-over-overlay h2 {
+            margin-top: 0;
+        }
+
+        .game-over-overlay button {
+            background-color: #c4d7b2;
+            color: #1a2419;
+            border-radius: 5px;
+            padding: 5px 15px;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: none;
+            border: none;
+        }
+        
+        .game-over-overlay button:active {
+            transform: none;
+        }
+
+        .wrapper {
+            position: relative;
+        }
+    </style>
+</head>
+<body>
+
+<div class="phone-container">
+    <div class="wrapper">
+        <div class="screen-border">
+            <div class="header">
+                <div id="score-display">SKOR: 0000</div>
+                <div id="high-display">TERTINGGI: 0000</div>
+            </div>
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+        </div>
+
+        <div class="game-over-overlay" id="gameOverScreen">
+            <h2>GAME OVER</h2>
+            <p>Skor Anda: <span id="final-score">0</span></p>
+            <button onclick="resetGame()">MAIN LAGI</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-up" onclick="changeDirection('UP')">2</button>
+        <button class="btn-left" onclick="changeDirection('LEFT')">4</button>
+        <button class="btn-right" onclick="changeDirection('RIGHT')">6</button>
+        <button class="btn-down" onclick="changeDirection('DOWN')">8</button>
+    </div>
+    
+    <div class="instructions">
+        Gunakan tombol angka di atas, klik layar, atau tombol panah keyboard (W,A,S,D) untuk belok.
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const gridSize = 20;
+    const tileCount = canvas.width / gridSize;
+
+    let snake = [];
+    let food = { x: 0, y: 0 };
+    let dx = gridSize;
+    let dy = 0;
+    let score = 0;
+    let highScore = localStorage.getItem("snakeHighScore") || 0;
+    let gameInterval;
+    let isGameOver = false;
+    let changingDirection = false;
+
+    document.getElementById("high-display").innerText = "TERTINGGI: " + String(highScore).padStart(4, '0');
+
+    function startGame() {
+        snake = [
+            { x: 10 * gridSize, y: 10 * gridSize },
+            { x: 9 * gridSize, y: 10 * gridSize },
+            { x: 8 * gridSize, y: 10 * gridSize }
+        ];
+        score = 0;
+        dx = gridSize;
+        dy = 0;
+        isGameOver = false;
+        document.getElementById("score-display").innerText = "SKOR: 0000";
+        document.getElementById("gameOverScreen").style.display = "none";
+        generateFood();
+        if (gameInterval) clearInterval(gameInterval);
+        gameInterval = setInterval(update, 150);
+    }
+
+    function generateFood() {
+        food.x = Math.floor(Math.random() * tileCount) * gridSize;
+        food.y = Math.floor(Math.random() * tileCount) * gridSize;
+        
+        // Pastikan makanan tidak muncul di tubuh cacing
+        snake.forEach(part => {
+            if (part.x === food.x && part.y === food.y) {
+                generateFood();
+            }
+        });
+    }
+
+    function update() {
+        if (isGameOver) return;
+        changingDirection = false;
+        
+        // Pindahkan kepala cacing
+        const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+        
+        // Cek tabrakan dinding atau tubuh sendiri
+        if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height || checkCollision(head)) {
+            gameOver();
+            return;
+        }
+
+        snake.unshift(head);
+
+        // Cek jika makan makanan
+        if (head.x === food.x && head.y === food.y) {
+            score += 10;
+            document.getElementById("score-display").innerText = "SKOR: " + String(score).padStart(4, '0');
+            generateFood();
+        } else {
+            snake.pop();
+        }
+
+        draw();
+    }
+
+    function checkCollision(head) {
+        for (let i = 1; i < snake.length; i++) {
+            if (snake[i].x === head.x && snake[i].y === head.y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function draw() {
+        // Clear canvas dengan warna khas layar HP jadul
+        ctx.fillStyle = "#c4d7b2";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Gambar makanan (kotak pixel hitam/gelap khas HP jadul)
+        ctx.fillStyle = "#1a2419";
+        ctx.fillRect(food.x + 2, food.y + 2, gridSize - 4, gridSize - 4);
+
+        // Gambar cacing
+        snake.forEach((part, index) => {
+            ctx.fillStyle = "#1a2419";
+            ctx.fillRect(part.x + 1, part.y + 1, gridSize - 2, gridSize - 2);
+            
+            // Detail mata cacing untuk kepala agar lebih interaktif
+            if (index === 0) {
+                ctx.fillStyle = "#c4d7b2";
+                ctx.fillRect(part.x + 5, part.y + 5, 3, 3);
+                ctx.fillRect(part.x + 12, part.y + 5, 3, 3);
+            }
+        });
+    }
+
+    function changeDirection(dir) {
+        if (changingDirection) return;
+        
+        const goingUp = dy === -gridSize;
+        const goingDown = dy === gridSize;
+        const goingRight = dx === gridSize;
+        const goingLeft = dx === -gridSize;
+
+        if (dir === 'LEFT' && !goingRight) { dx = -gridSize; dy = 0; changingDirection = true; }
+        if (dir === 'UP' && !goingDown) { dx = 0; dy = -gridSize; changingDirection = true; }
+        if (dir === 'RIGHT' && !goingLeft) { dx = gridSize; dy = 0; changingDirection = true; }
+        if (dir === 'DOWN' && !goingUp) { dx = 0; dy = gridSize; changingDirection = true; }
+    }
+
+    // Input Keyboard
+    document.addEventListener("keydown", event => {
+        const key = event.key.toUpperCase();
+        if (key === "ARROWLEFT" || key === "A") changeDirection("LEFT");
+        if (key === "ARROWUP" || key === "W") changeDirection("UP");
+        if (key === "ARROWRIGHT" || key === "D") changeDirection("RIGHT");
+        if (key === "ARROWDOWN" || key === "S") changeDirection("DOWN");
+    });
+
+    function gameOver() {
+        isGameOver = true;
+        clearInterval(gameInterval);
+        document.getElementById("final-score").innerText = score;
+        document.getElementById("gameOverScreen").style.display = "block";
+        
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem("snakeHighScore", highScore);
+            document.getElementById("high-display").innerText = "TERTINGGI: " + String(highScore).padStart(4, '0');
+        }
+    }
+
+    function resetGame() {
+        startGame();
+    }
+
+    // Jalankan game saat load awal
+    startGame();
+</script>
+
+</body>
+</html>
